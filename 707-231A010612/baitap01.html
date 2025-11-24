@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Product List - Search Demo</title>
+  <style>
+    :root{
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --accent: #3466ff;
+      --muted: #6b7280;
+      --radius: 10px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    body{
+      margin:0;
+      background:var(--bg);
+      color:#111827;
+      padding:24px;
+      box-sizing:border-box;
+    }
+
+    .container{
+      max-width:1100px;
+      margin:0 auto;
+    }
+
+    header{
+      display:flex;
+      gap:16px;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:18px;
+    }
+
+    .title{
+      display:flex;
+      flex-direction:column;
+    }
+    .title h1{ margin:0; font-size:20px; }
+    .title p{ margin:2px 0 0 0; color:var(--muted); font-size:13px; }
+
+    .searchBox{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+
+    .searchBox input{
+      padding:10px 12px;
+      border-radius:8px;
+      border:1px solid #e5e7eb;
+      min-width:200px;
+      outline:none;
+      font-size:14px;
+    }
+    .searchBox button{
+      padding:10px 14px;
+      background:var(--accent);
+      color:white;
+      border:none;
+      border-radius:8px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .searchBox button:active{ transform:translateY(1px); }
+
+    /* Grid for products */
+    .grid{
+      display:grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap:16px;
+      margin-top:16px;
+    }
+
+    .card{
+      background:var(--card);
+      border-radius:var(--radius);
+      padding:12px;
+      box-shadow: 0 6px 18px rgba(12,16,30,0.06);
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      min-height:160px;
+    }
+
+    .card .img{
+      height:110px;
+      border-radius:8px;
+      background:linear-gradient(135deg,#e9eefc,#f6f9ff);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:700;
+      color:var(--accent);
+      font-size:28px;
+    }
+
+    .card h3{ margin:0; font-size:16px; }
+    .card p{ margin:0; color:var(--muted); font-size:13px; }
+    .card .price{ margin-top:auto; font-weight:700; color:#0b8a5f; }
+
+    .message{
+      margin-top:20px;
+      padding:12px;
+      border-radius:8px;
+      background:#fff4f4;
+      color:#b91c1c;
+      display:none;
+    }
+
+    @media (max-width:520px){
+      header{ flex-direction:column; align-items:stretch; gap:12px;}
+      .searchBox{ width:100%; }
+      .searchBox input{ width:100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title">
+        <h1>Danh sách sản phẩm</h1>
+        <p>Tìm kiếm sản phẩm theo tên (không phân biệt hoa thường)</p>
+      </div>
+
+      <div class="searchBox" role="search" aria-label="Tìm sản phẩm">
+        <input id="searchInput" type="search" placeholder="Nhập tên sản phẩm..." aria-label="Tìm sản phẩm" />
+        <button id="searchBtn">Tìm</button>
+      </div>
+    </header>
+
+    <div id="grid" class="grid" aria-live="polite">
+      <!-- Product cards sẽ được render ở đây -->
+    </div>
+
+    <div id="message" class="message" role="status"></div>
+  </div>
+
+  <script>
+    /*********************
+     * Dữ liệu sản phẩm
+     *********************/
+    const products = [
+      { id: 1, name: "Tai nghe Bluetooth X200", desc: "Tai nghe không dây, chống ồn", price: "899000" },
+      { id: 2, name: "Bàn phím cơ RK87", desc: "Switch xanh, led RGB", price: "1299000" },
+      { id: 3, name: "Chuột không dây M300", desc: "DPI cao, pin lâu", price: "299000" },
+      { id: 4, name: "Màn hình 24\" FullHD", desc: "IPS, 75Hz", price: "3790000" },
+      { id: 5, name: "Sạc dự phòng 10000mAh", desc: "Sạc nhanh PD", price: "449000" },
+      // bạn có thể thêm sản phẩm nếu muốn
+    ];
+
+    /*********************
+     * Chuẩn bị dữ liệu tối ưu cho tìm kiếm
+     * - preloadLower: mảng tên đã lowercase để so sánh nhanh
+     *********************/
+    const preloadLower = products.map(p => ({
+      ...p,
+      nameLower: p.name.toLowerCase()
+    }));
+
+    const grid = document.getElementById('grid');
+    const input = document.getElementById('searchInput');
+    const btn = document.getElementById('searchBtn');
+    const message = document.getElementById('message');
+
+    /*********************
+     * Hàm renderProducts: dùng createElement + textContent (KHÔNG innerHTML)
+     * => tránh injection (không render HTML từ input người dùng)
+     *********************/
+    function renderProducts(list) {
+      grid.innerHTML = ''; // đơn giản, xóa node cũ
+      if (!list.length) {
+        message.style.display = 'block';
+        message.textContent = 'Không tìm thấy sản phẩm phù hợp.';
+        return;
+      }
+      message.style.display = 'none';
+      const fragment = document.createDocumentFragment();
+      for (const p of list) {
+        const card = document.createElement('article');
+        card.className = 'card';
+        card.setAttribute('data-id', String(p.id));
+
+        const img = document.createElement('div');
+        img.className = 'img';
+        // Hiển thị chữ đầu (safe) - textContent đảm bảo an toàn
+        img.textContent = p.name.split(' ')[0].slice(0,2).toUpperCase();
+
+        const h3 = document.createElement('h3');
+        h3.textContent = p.name; // textContent thay vì innerHTML
+
+        const desc = document.createElement('p');
+        desc.textContent = p.desc;
+
+        const price = document.createElement('div');
+        price.className = 'price';
+        price.textContent = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(p.price));
+
+        card.appendChild(img);
+        card.appendChild(h3);
+        card.appendChild(desc);
+        card.appendChild(price);
+
+        fragment.appendChild(card);
+      }
+      grid.appendChild(fragment);
+    }
+
+    // Render ban đầu: hiển thị tất cả
+    renderProducts(products);
+
+    /*********************
+     * Tìm kiếm:
+     * - Normalize input: trim() + toLowerCase()
+     * - Dùng includes() để tìm substring
+     * - Không dùng regex từ input thô (tránh lỗi / injection regex)
+     * - Thêm debounce nhỏ để tránh tìm kiếm quá nhiều khi người dùng gõ liên tục
+     *********************/
+    function searchProducts(query) {
+      const q = query.trim().toLowerCase();
+      if (q === '') {
+        // nếu input rỗng => show tất cả
+        renderProducts(products);
+        return;
+      }
+      // Lọc dùng preloadLower (đã lowercase) => tối ưu 1 chút
+      const results = preloadLower.filter(p => p.nameLower.includes(q));
+      renderProducts(results);
+    }
+
+    // Debounce: trả về hàm chỉ chạy sau delay khi người dùng ngừng gõ
+    function debounce(fn, delay = 250) {
+      let t;
+      return function(...args) {
+        clearTimeout(t);
+        t = setTimeout(() => fn.apply(this, args), delay);
+      };
+    }
+
+    const debouncedSearch = debounce((value) => searchProducts(value), 200);
+
+    // Xử lý sự kiện
+    input.addEventListener('input', (e) => {
+      // dùng debounced search để mượt UI
+      debouncedSearch(e.target.value);
+    });
+
+    // cho nút tìm kiếm (dành cho người thích click)
+    btn.addEventListener('click', () => {
+      searchProducts(input.value);
+    });
+
+    // Hỗ trợ Enter trong input
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        searchProducts(input.value);
+      }
+    });
+  </script>
+</body>
+</html>

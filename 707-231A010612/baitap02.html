@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Form Đăng ký - Demo</title>
+  <style>
+    :root{
+      --bg:#f6f8fb;
+      --card:#fff;
+      --accent:#2563eb;
+      --danger:#dc2626;
+      --muted:#6b7280;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      padding:20px;
+      background:var(--bg);
+      color:#0f172a;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      min-height:100vh;
+    }
+    .wrap{
+      width:100%;
+      max-width:520px;
+      background:var(--card);
+      border-radius:12px;
+      padding:20px;
+      box-shadow:0 10px 30px rgba(2,6,23,0.08);
+    }
+    h1{ margin:0 0 8px 0; font-size:20px;}
+    p.lead{ margin:0 0 16px 0; color:var(--muted); font-size:14px;}
+    form{ display:flex; flex-direction:column; gap:12px;}
+    label{ font-size:13px; color:#111827;}
+    input[type="text"],
+    input[type="email"],
+    input[type="password"]{
+      width:100%;
+      padding:10px 12px;
+      border-radius:8px;
+      border:1px solid #e6e9ef;
+      font-size:14px;
+      outline:none;
+    }
+    input:focus{ box-shadow:0 0 0 4px rgba(37,99,235,0.08); border-color:var(--accent); }
+    .checkbox{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      font-size:14px;
+      color:var(--muted);
+    }
+    .err{
+      color:var(--danger);
+      font-size:13px;
+      margin-top:4px;
+    }
+    button{
+      padding:10px 14px;
+      border-radius:8px;
+      border:none;
+      background:var(--accent);
+      color:white;
+      font-weight:600;
+      cursor:pointer;
+    }
+    button[disabled]{ opacity:0.6; cursor:not-allowed; }
+    .success{
+      background:#ecfdf5;
+      color:#065f46;
+      padding:10px 12px;
+      border-radius:8px;
+      font-size:14px;
+    }
+    @media (max-width:520px){
+      .small{ flex-basis:100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" role="main">
+    <h1>Đăng ký tài khoản</h1>
+    <p class="lead">Điền thông tin để tạo tài khoản.</p>
+
+    <form id="registerForm" novalidate>
+      <div>
+        <label for="name">Tên đầy đủ</label>
+        <input id="name" name="name" type="text" required />
+        <div id="errName" class="err" aria-live="polite"></div>
+      </div>
+
+      <div>
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required />
+        <div id="errEmail" class="err" aria-live="polite"></div>
+      </div>
+
+      <div>
+        <label for="password">Mật khẩu</label>
+        <input id="password" name="password" type="password" required />
+        <div id="errPassword" class="err" aria-live="polite"></div>
+      </div>
+
+      <div class="checkbox">
+        <input id="agree" name="agree" type="checkbox" />
+        <label for="agree">Tôi đồng ý điều khoản</label>
+      </div>
+      <div id="errAgree" class="err" aria-live="polite"></div>
+
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button id="submitBtn" type="submit">Đăng ký</button>
+        <div id="status" style="min-width:0;flex:1" aria-live="polite"></div>
+      </div>
+    </form>
+  </div>
+
+  <script>
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const pwMinLength = 8;
+  const uppercaseRegex = /[A-Z]/;
+  const lowercaseRegex = /[a-z]/;
+  const digitRegex = /[0-9]/;
+
+  function generateSalt(len = 16) {
+    const salt = new Uint8Array(len);
+    window.crypto.getRandomValues(salt);
+    return salt;
+  }
+
+  function bufToBase64(buf) {
+    const binary = String.fromCharCode.apply(null, new Uint8Array(buf));
+    return btoa(binary);
+  }
+
+  async function deriveKeyPBKDF2(password, salt, iterations = 50000) {
+    const enc = new TextEncoder();
+    const passKey = await window.crypto.subtle.importKey(
+      'raw',
+      enc.encode(password),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    );
+    const derivedBits = await window.crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: salt,
+        iterations: iterations,
+        hash: 'SHA-256'
+      },
+      passKey,
+      256
+    );
+    return bufToBase64(derivedBits);
+  }
+
+  const form = document.getElementById('registerForm');
+  const nameInput = document.getElementById('name');
+  const emailInput = document.getElementById('email');
+  const passwordInput = document.getElementById('password');
+  const agreeInput = document.getElementById('agree');
+  const submitBtn = document.getElementById('submitBtn');
+
+  const errName = document.getElementById('errName');
+  const errEmail = document.getElementById('errEmail');
+  const errPassword = document.getElementById('errPassword');
+  const errAgree = document.getElementById('errAgree');
+  const status = document.getElementById('status');
+
+  function validateForm({ name, email, password, agree }) {
+    const errors = {};
+
+    if (!name || !name.trim() || name.trim().length < 2)
+      errors.name = 'Tên không hợp lệ.';
+
+    if (!email || !emailRegex.test(email.trim()))
+      errors.email = 'Email không hợp lệ.';
+
+    if (!password)
+      errors.password = 'Nhập mật khẩu.';
+    else {
+      if (password.length < pwMinLength)
+        errors.password = 'Mật khẩu quá ngắn.';
+      else if (!uppercaseRegex.test(password))
+        errors.password = 'Thiếu chữ hoa.';
+      else if (!lowercaseRegex.test(password))
+        errors.password = 'Thiếu chữ thường.';
+      else if (!digitRegex.test(password))
+        errors.password = 'Thiếu chữ số.';
+    }
+
+    if (!agree) errors.agree = 'Bạn phải đồng ý điều khoản.';
+
+    return { ok: Object.keys(errors).length === 0, errors };
+  }
+
+  function showErrors(errors) {
+    errName.textContent = errors.name || '';
+    errEmail.textContent = errors.email || '';
+    errPassword.textContent = errors.password || '';
+    errAgree.textContent = errors.agree || '';
+  }
+
+  function clearErrors() {
+    showErrors({});
+  }
+
+  function getUsers() {
+    try {
+      const raw = localStorage.getItem('users_demo') || '[]';
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveUser(userObj) {
+    const users = getUsers();
+    users.push(userObj);
+    localStorage.setItem('users_demo', JSON.stringify(users));
+  }
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearErrors();
+    status.textContent = '';
+    submitBtn.disabled = true;
+
+    const formData = {
+      name: nameInput.value,
+      email: emailInput.value,
+      password: passwordInput.value,
+      agree: agreeInput.checked
+    };
+
+    const { ok, errors } = validateForm(formData);
+    if (!ok) {
+      showErrors(errors);
+      submitBtn.disabled = false;
+      return;
+    }
+
+    try {
+      status.textContent = 'Đang xử lý...';
+      const salt = generateSalt(16);
+      const passwordHash = await deriveKeyPBKDF2(formData.password, salt, 50000);
+      const saltB64 = bufToBase64(salt);
+
+      const user = {
+        id: 'u_' + Date.now(),
+        name: formData.name.trim(),
+        email: formData.email.trim().toLowerCase(),
+        passwordHash: passwordHash,
+        salt: saltB64,
+        createdAt: new Date().toISOString()
+      };
+
+      saveUser(user);
+
+      formData.password = '';
+      passwordInput.value = '';
+
+      status.innerHTML = '<div class="success">Đăng ký thành công!</div>';
+      form.reset();
+    } catch {
+      status.textContent = 'Có lỗi xảy ra.';
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  nameInput.addEventListener('input', () => { if (errName.textContent) errName.textContent = ''; });
+  emailInput.addEventListener('input', () => { if (errEmail.textContent) errEmail.textContent = ''; });
+  passwordInput.addEventListener('input', () => { if (errPassword.textContent) errPassword.textContent = ''; });
+  agreeInput.addEventListener('change', () => { if (errAgree.textContent) errAgree.textContent = ''; });
+  </script>
+</body>
+</html>

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Countdown Timer - 10 phút</title>
+  <style>
+    :root{
+      --bg: #0f172a;
+      --card: #0b1220;
+      --accent: #06b6d4;
+      --danger: #ef4444;
+      --text: #e6eef8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
+      background: linear-gradient(180deg,#021028 0%, #07122a 100%);
+      color:var(--text);
+      padding:20px;
+    }
+    .card{
+      width:320px;
+      max-width:95%;
+      background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      border-radius:12px;
+      padding:24px;
+      box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+      text-align:center;
+    }
+    h1{ margin:0 0 8px 0; font-size:18px; color:#cfeff6; }
+    p.lead{ margin:0 0 18px 0; color:#9fb8c6; font-size:13px; }
+    .timer {
+      font-size:56px;
+      font-weight:700;
+      letter-spacing:2px;
+      padding:22px 12px;
+      border-radius:12px;
+      display:inline-block;
+      min-width:220px;
+      color:var(--text);
+      background: linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border: 1px solid rgba(255,255,255,0.04);
+      transition: box-shadow .18s ease, transform .18s ease;
+    }
+    .controls{
+      margin-top:18px;
+      display:flex;
+      gap:8px;
+      justify-content:center;
+      flex-wrap:wrap;
+    }
+    .controls button{
+      padding:8px 12px;
+      border-radius:8px;
+      border:none;
+      cursor:pointer;
+      font-weight:600;
+      color:#042a2f;
+      background:var(--accent);
+    }
+    .controls button.secondary{
+      background:transparent;
+      color:var(--text);
+      border:1px solid rgba(255,255,255,0.06);
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.0); transform:scale(1); }
+      50% { box-shadow: 0 0 18px 6px rgba(239,68,68,0.08); transform:scale(1.03); }
+      100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.0); transform:scale(1); }
+    }
+    .danger {
+      background: linear-gradient(90deg, rgba(239,68,68,0.08), rgba(239,68,68,0.03));
+      border-color: rgba(239,68,68,0.18);
+      color:#ffefef;
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+    .modal-backdrop{
+      position:fixed;
+      inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background:rgba(2,6,23,0.6);
+      z-index:9999;
+    }
+    .modal{
+      background:var(--card);
+      padding:18px;
+      border-radius:10px;
+      width:90%;
+      max-width:420px;
+      text-align:center;
+      box-shadow: 0 10px 40px rgba(2,6,23,0.6);
+      border:1px solid rgba(255,255,255,0.03);
+    }
+    .modal h2{ margin:0 0 8px 0; font-size:18px; color:#ffdcdc; }
+    .modal p{ margin:0 0 14px 0; color:#d6bfbf; }
+    .modal button{ padding:8px 12px; border-radius:8px; border:none; background:var(--accent); color:#012226; font-weight:700; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="card" role="main" aria-live="polite">
+    <h1>Đếm ngược</h1>
+    <p class="lead">Bắt đầu từ 10:00. Khi dưới 1 phút sẽ có hiệu ứng.</p>
+
+    <div id="display" class="timer" aria-label="Thời gian còn lại">10:00</div>
+
+    <div class="controls">
+      <button id="startBtn">Bắt đầu</button>
+      <button id="pauseBtn" class="secondary">Tạm dừng</button>
+      <button id="resetBtn" class="secondary">Đặt lại</button>
+    </div>
+  </div>
+
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" role="document">
+      <h2>Hết thời gian!</h2>
+      <p>Đã kết thúc 10 phút. Bạn có muốn thực hiện lại?</p>
+      <div style="display:flex; gap:10px; justify-content:center; margin-top:12px;">
+        <button id="modalRestart">Bắt đầu lại</button>
+        <button id="modalClose" style="background:transparent; color:var(--text); border:1px solid rgba(255,255,255,0.06);">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL_MS = 10 * 60 * 1000;
+    const display = document.getElementById('display');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const modalRestart = document.getElementById('modalRestart');
+    const modalClose = document.getElementById('modalClose');
+
+    let intervalId = null;
+    let endTime = null;
+    let remaining = INITIAL_MS;
+    let running = false;
+
+    function formatMMSS(ms) {
+      const totalSeconds = Math.max(0, Math.round(ms / 1000));
+      const mm = Math.floor(totalSeconds / 60);
+      const ss = totalSeconds % 60;
+      return String(mm).padStart(2,'0') + ':' + String(ss).padStart(2,'0');
+    }
+
+    function updateDisplay(ms) {
+      display.textContent = formatMMSS(ms);
+      if (ms <= 60000 && ms > 0) display.classList.add('danger');
+      else display.classList.remove('danger');
+    }
+
+    function tick() {
+      const now = Date.now();
+      const msLeft = Math.max(0, endTime - now);
+      remaining = msLeft;
+      updateDisplay(remaining);
+      if (msLeft <= 0) {
+        stopInterval();
+        showModal();
+      }
+    }
+
+    function startInterval() {
+      if (running) return;
+      endTime = Date.now() + remaining;
+      updateDisplay(remaining);
+      intervalId = setInterval(tick, 250);
+      running = true;
+    }
+
+    function stopInterval() {
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+      running = false;
+    }
+
+    function pauseTimer() {
+      if (!running) return;
+      stopInterval();
+      const now = Date.now();
+      remaining = Math.max(0, endTime - now);
+      updateDisplay(remaining);
+    }
+
+    function resetTimer() {
+      stopInterval();
+      remaining = INITIAL_MS;
+      updateDisplay(remaining);
+      running = false;
+    }
+
+    function showModal() {
+      modalBackdrop.style.display = 'flex';
+      modalBackdrop.setAttribute('aria-hidden', 'false');
+    }
+    function closeModal() {
+      modalBackdrop.style.display = 'none';
+      modalBackdrop.setAttribute('aria-hidden', 'true');
+    }
+
+    startBtn.addEventListener('click', startInterval);
+    pauseBtn.addEventListener('click', pauseTimer);
+    resetBtn.addEventListener('click', resetTimer);
+    modalRestart.addEventListener('click', () => {
+      closeModal();
+      remaining = INITIAL_MS;
+      startInterval();
+    });
+    modalClose.addEventListener('click', closeModal);
+
+    window.addEventListener('beforeunload', () => {
+      stopInterval();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && running) tick();
+    });
+
+    updateDisplay(remaining);
+  </script>
+</body>
+</html>
